@@ -114,7 +114,7 @@ async function init() {
     return;
   }
 
-  document.title = `${player.name}'s Golf Journey · D3 Golf Center`;
+  document.title = `${player.name}'s Golf Journey · DB Golf Center`;
 
   isFirstTimeAvatar = !player.avatar_seed;
   currentAvatarSeed = player.avatar_seed || player.name;

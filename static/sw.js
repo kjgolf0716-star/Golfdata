@@ -1,4 +1,4 @@
-const CACHE_NAME = "d3golf-v2";
+const CACHE_NAME = "d3golf-v3";
 const PRECACHE_URLS = [
   "/static/style.css",
   "/static/logo.png",
