@@ -1,7 +1,7 @@
 {
-  "name": "D3 Golf Center Coach",
-  "short_name": "D3 Coach",
-  "description": "Manage juniors, attendance, drills, and quests for D3 Golf Center.",
+  "name": "DB Golf Center Coach",
+  "short_name": "DB Coach",
+  "description": "Manage juniors, attendance, drills, and quests for DB Golf Center.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

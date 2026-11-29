@@ -1,7 +1,7 @@
 {
-  "name": "D3 Golf Center - My Golf Journey",
+  "name": "DB Golf Center - My Golf Journey",
   "short_name": "My Golf Journey",
-  "description": "Track your level, quests, and achievements at D3 Golf Center.",
+  "description": "Track your level, quests, and achievements at DB Golf Center.",
   "start_url": "/my",
   "scope": "/",
   "display": "standalone",
