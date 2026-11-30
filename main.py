@@ -361,7 +361,7 @@ def list_players(request: Request, _=Depends(require_coach)):
 
 
 @app.get("/api/players/{player_id}")
-def get_player(player_id: int):
+def get_player(player_id: int, request: Request):
     with get_conn() as conn:
         row = conn.query_one(
             "SELECT p.*, COALESCE(c.gamified, 1) AS gamified, c.name AS club_name "
@@ -371,6 +371,10 @@ def get_player(player_id: int):
     if not row:
         raise HTTPException(404, "Player not found")
     row["gamified"] = bool(row["gamified"])
+    # Public junior pages call this too; the login code and coach notes are coach-only.
+    if not request.session.get("coach"):
+        row.pop("access_code", None)
+        row.pop("notes", None)
     return row
 
 
