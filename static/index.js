@@ -18,6 +18,7 @@ async function loadAll() {
     }
   }
   renderClassFilter();
+  renderSchedule();
   renderHallOfFame();
   renderPlayers();
 }
@@ -265,27 +266,178 @@ document.getElementById("savePlayerBtn").addEventListener("click", async () => {
 document.getElementById("searchInput").addEventListener("input", renderPlayers);
 document.getElementById("classFilterSelect").addEventListener("change", renderPlayers);
 
-// ---------- Class manager ----------
-const classModal = document.getElementById("classModal");
-document.getElementById("manageClassesBtn").addEventListener("click", () => {
-  renderClassManager();
-  classModal.classList.remove("hidden");
+// ---------- Weekly class timetable ----------
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function todayDayIndex() {
+  return (new Date().getDay() + 6) % 7; // Mon=0 .. Sun=6
+}
+
+function classTimeText(c) {
+  if (!c.start_time) return "Time not set";
+  return c.end_time ? `${c.start_time}–${c.end_time}` : c.start_time;
+}
+
+function renderSchedule() {
+  const container = document.getElementById("classSchedule");
+  const counts = {};
+  for (const p of allPlayers) if (p.class_id != null) counts[p.class_id] = (counts[p.class_id] || 0) + 1;
+
+  const today = todayDayIndex();
+  const card = (c) => {
+    const n = counts[c.id] || 0;
+    return `
+      <div class="schedule-card${c.day_of_week === today ? " is-today" : ""}">
+        <div class="schedule-time">${escapeHtml(classTimeText(c))}</div>
+        ${c.custom_name ? `<div class="schedule-name">${escapeHtml(c.custom_name)}</div>` : ""}
+        <div class="schedule-count">${n} player${n === 1 ? "" : "s"}</div>
+        <div class="schedule-actions">
+          <a class="btn btn-primary btn-icon" href="/classes/${c.id}">📝 Enter records</a>
+          <button class="btn-secondary btn-icon" data-roster="${c.id}">👥 Players</button>
+        </div>
+      </div>`;
+  };
+
+  const days = [];
+  for (let d = 0; d < 7; d++) {
+    const list = allClasses.filter((c) => c.day_of_week === d);
+    if (list.length) days.push([DAY_FULL[d] + (d === today ? " · Today" : ""), list, d === today]);
+  }
+  const unscheduled = allClasses.filter((c) => c.day_of_week == null);
+  if (unscheduled.length) days.push(["No day set", unscheduled, false]);
+
+  container.innerHTML = `
+    <div class="schedule-block">
+      <div class="schedule-head">
+        <div class="hof-title">📅 Weekly Classes</div>
+        <button class="btn-secondary btn-icon" id="newClassBtn">+ New Class</button>
+      </div>
+      ${
+        days.length === 0
+          ? `<div class="schedule-empty">Make a class for each day and time (e.g. Saturday 09:00), tick its players, then enter the whole class's results on one screen.</div>`
+          : days
+              .map(
+                ([label, list, isToday]) => `
+        <div class="schedule-day${isToday ? " is-today" : ""}">
+          <div class="schedule-day-name">${escapeHtml(label)}</div>
+          <div class="schedule-cards">${list.map(card).join("")}</div>
+        </div>`
+              )
+              .join("")
+      }
+    </div>`;
+
+  document.getElementById("newClassBtn").addEventListener("click", async () => {
+    await addClass();
+    openClassManager();
+  });
+  container.querySelectorAll("[data-roster]").forEach((btn) => {
+    btn.addEventListener("click", () => openRoster(Number(btn.dataset.roster)));
+  });
+}
+
+// ---------- Class roster (who is in a class) ----------
+const rosterModal = document.getElementById("rosterModal");
+let rosterClassId = null;
+let rosterSelected = new Set();
+
+function openRoster(classId) {
+  rosterClassId = classId;
+  const c = allClasses.find((x) => x.id === classId);
+  document.getElementById("rosterTitle").textContent = c ? c.name : "Players";
+  rosterSelected = new Set(allPlayers.filter((p) => p.class_id === classId).map((p) => p.id));
+  document.getElementById("rosterSearch").value = "";
+  renderRoster();
+  rosterModal.classList.remove("hidden");
+}
+
+function renderRoster() {
+  const q = document.getElementById("rosterSearch").value.trim().toLowerCase();
+  const classNames = Object.fromEntries(allClasses.map((c) => [c.id, c.name]));
+  const list = [...allPlayers]
+    .filter((p) => p.name.toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  document.getElementById("rosterList").innerHTML =
+    list
+      .map((p) => {
+        const other = p.class_id != null && p.class_id !== rosterClassId && classNames[p.class_id];
+        return `
+      <label class="roster-row">
+        <input type="checkbox" data-roster-player="${p.id}" ${rosterSelected.has(p.id) ? "checked" : ""} />
+        <span class="roster-name">${escapeHtml(p.name)}</span>
+        ${other ? `<span class="roster-other">${escapeHtml(other)}</span>` : ""}
+      </label>`;
+      })
+      .join("") || `<div class="category-empty">No players found.</div>`;
+  document.querySelectorAll("[data-roster-player]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const id = Number(cb.dataset.rosterPlayer);
+      if (cb.checked) rosterSelected.add(id);
+      else rosterSelected.delete(id);
+      updateRosterCount();
+    });
+  });
+  updateRosterCount();
+}
+
+function updateRosterCount() {
+  document.getElementById("rosterCount").textContent = `${rosterSelected.size} selected`;
+}
+
+document.getElementById("rosterSearch").addEventListener("input", renderRoster);
+document.getElementById("cancelRosterBtn").addEventListener("click", () => rosterModal.classList.add("hidden"));
+rosterModal.addEventListener("click", (e) => {
+  if (e.target === rosterModal) rosterModal.classList.add("hidden");
 });
-document.getElementById("closeClassModalBtn").addEventListener("click", async () => {
-  classModal.classList.add("hidden");
+document.getElementById("saveRosterBtn").addEventListener("click", async () => {
+  const res = await fetch(`/api/classes/${rosterClassId}/players`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ player_ids: [...rosterSelected] }),
+  });
+  if (!res.ok) {
+    noticeDialog("Couldn't save the class players. Please try again.");
+    return;
+  }
+  rosterModal.classList.add("hidden");
   await loadAll();
 });
+
+// ---------- Class manager ----------
+const classModal = document.getElementById("classModal");
+function openClassManager() {
+  renderClassManager();
+  classModal.classList.remove("hidden");
+}
+document.getElementById("manageClassesBtn").addEventListener("click", openClassManager);
+async function closeClassManager() {
+  classModal.classList.add("hidden");
+  await loadAll();
+}
+document.getElementById("closeClassModalBtn").addEventListener("click", closeClassManager);
 classModal.addEventListener("click", (e) => {
-  if (e.target === classModal) classModal.classList.add("hidden");
+  if (e.target === classModal) closeClassManager();
 });
 
 function renderClassManager() {
   const list = document.getElementById("classManagerList");
+  if (allClasses.length === 0) {
+    list.innerHTML = `<div class="category-empty">No classes yet. Tap "+ Add Class".</div>`;
+    return;
+  }
   list.innerHTML = allClasses
     .map(
       (c) => `
-    <div class="class-manager-row" data-id="${c.id}">
-      <input type="text" class="class-name-input" value="${escapeHtml(c.name)}" placeholder="Class name" />
+    <div class="class-manager-row class-schedule-row" data-id="${c.id}">
+      <select class="class-day-input" aria-label="Day">
+        <option value="">Day…</option>
+        ${DAY_NAMES.map((d, i) => `<option value="${i}" ${c.day_of_week === i ? "selected" : ""}>${d}</option>`).join("")}
+      </select>
+      <input type="time" class="class-start-input" value="${escapeHtml(c.start_time || "")}" aria-label="Start time" />
+      <span class="class-time-sep">–</span>
+      <input type="time" class="class-end-input" value="${escapeHtml(c.end_time || "")}" aria-label="End time" />
+      <input type="text" class="class-name-input" value="${escapeHtml(c.custom_name || "")}" placeholder="Name (optional)" />
       <button class="btn-icon btn-danger" data-class-delete="${c.id}">Delete</button>
     </div>`
     )
@@ -293,25 +445,31 @@ function renderClassManager() {
 
   list.querySelectorAll(".class-manager-row").forEach((row) => {
     const id = Number(row.dataset.id);
-    const nameInput = row.querySelector(".class-name-input");
-    nameInput.addEventListener("change", async () => {
-      const name = nameInput.value.trim();
-      if (!name) return;
-      await fetch(`/api/classes/${id}`, {
+    const save = async () => {
+      const dayValue = row.querySelector(".class-day-input").value;
+      const body = {
+        name: row.querySelector(".class-name-input").value.trim(),
+        day_of_week: dayValue === "" ? null : Number(dayValue),
+        start_time: row.querySelector(".class-start-input").value,
+        end_time: row.querySelector(".class-end-input").value,
+      };
+      const res = await fetch(`/api/classes/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(body),
       });
+      if (!res.ok) return;
       const c = allClasses.find((x) => x.id === id);
-      if (c) c.name = name;
-    });
+      if (c) Object.assign(c, body, { custom_name: body.name });
+    };
+    row.querySelectorAll("select, input").forEach((el) => el.addEventListener("change", save));
   });
 
   list.querySelectorAll("[data-class-delete]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = Number(btn.dataset.classDelete);
       const c = allClasses.find((x) => x.id === id);
-      if (!(await confirmDialog(`Delete the class '${c ? c.name : ""}'? Players in it will become unassigned.`, { confirmLabel: "Delete", danger: true }))) return;
+      if (!(await confirmDialog(`Delete the class '${c ? c.name : ""}'? Players in it will become unassigned. Their results stay.`, { confirmLabel: "Delete", danger: true }))) return;
       await fetch(`/api/classes/${id}`, { method: "DELETE" });
       allClasses = allClasses.filter((x) => x.id !== id);
       renderClassManager();
@@ -319,15 +477,23 @@ function renderClassManager() {
   });
 }
 
-document.getElementById("addClassBtn").addEventListener("click", async () => {
+async function addClass() {
+  const day = todayDayIndex();
   const res = await fetch("/api/classes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "New Class" }),
+    body: JSON.stringify({ name: "", day_of_week: day, start_time: "", end_time: "" }),
   });
   const data = await res.json();
-  allClasses.push({ id: data.id, name: "New Class", sort_order: allClasses.length });
+  allClasses.push({ id: data.id, name: DAY_NAMES[day], custom_name: "", day_of_week: day, start_time: "", end_time: "" });
+}
+
+document.getElementById("addClassBtn").addEventListener("click", async () => {
+  await addClass();
   renderClassManager();
+  const rows = document.querySelectorAll(".class-schedule-row");
+  const last = rows[rows.length - 1];
+  if (last) last.querySelector(".class-start-input").focus();
 });
 
 loadAll();

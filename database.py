@@ -323,6 +323,16 @@ def init_db():
     # are extras that only appear in a player's log once that player has a
     # record for them. Existing drills stay default, except D3's later
     # additions (ids above the original 8 seeded ones), which become regular.
+    # Classes can be scheduled on a weekday and time (e.g. Sat 09:00-10:30),
+    # so the main page can list them as a weekly timetable.
+    class_cols = {row["name"] for row in conn.query("PRAGMA table_info(classes)")}
+    if "day_of_week" not in class_cols:
+        conn.exec("ALTER TABLE classes ADD COLUMN day_of_week INTEGER")  # 0=Mon .. 6=Sun
+    if "start_time" not in class_cols:
+        conn.exec("ALTER TABLE classes ADD COLUMN start_time TEXT NOT NULL DEFAULT ''")
+    if "end_time" not in class_cols:
+        conn.exec("ALTER TABLE classes ADD COLUMN end_time TEXT NOT NULL DEFAULT ''")
+
     drill_cols = {row["name"] for row in conn.query("PRAGMA table_info(drills)")}
     if "is_default" not in drill_cols:
         conn.exec("ALTER TABLE drills ADD COLUMN is_default INTEGER NOT NULL DEFAULT 1")
