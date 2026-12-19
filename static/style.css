@@ -1803,3 +1803,171 @@ table.log-table thead th .drill-desc.expanded {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* ---------- Weekly class timetable (main page) ---------- */
+.schedule-block {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  margin-bottom: 24px;
+}
+.schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.schedule-head .hof-title { margin: 0; }
+.schedule-empty { font-size: 13px; color: var(--muted); padding: 4px 0 6px; }
+.schedule-day { padding: 8px 0; border-top: 1px solid var(--border); }
+.schedule-day:first-of-type { border-top: none; }
+.schedule-day-name {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.schedule-day.is-today .schedule-day-name { color: var(--green-600); }
+.schedule-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.schedule-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  background: var(--green-50);
+}
+.schedule-card.is-today { border-color: var(--green-500); }
+.schedule-time { font-size: 17px; font-weight: 800; color: var(--green-900); }
+.schedule-name { font-size: 13.5px; font-weight: 600; margin-top: 2px; }
+.schedule-count { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.schedule-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.schedule-actions .btn-icon { padding: 7px 10px; }
+
+.class-schedule-row { flex-wrap: wrap; }
+.class-schedule-row select,
+.class-schedule-row input[type="time"] {
+  width: auto;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.class-schedule-row .class-name-input { min-width: 120px; }
+.class-time-sep { color: var(--muted); }
+
+.roster-list {
+  max-height: 340px;
+  overflow-y: auto;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.roster-row {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  margin: 0 !important;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 500 !important;
+  color: var(--ink) !important;
+  cursor: pointer;
+}
+.roster-row:last-child { border-bottom: none; }
+.roster-row input { width: auto !important; margin: 0; }
+.roster-name { flex: 1; }
+.roster-other { font-size: 11.5px; color: var(--muted); }
+.roster-count { margin-right: auto; align-self: center; font-size: 13px; color: var(--muted); }
+
+/* ---------- Class records page ---------- */
+.session-back {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: var(--green-700);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.session-toolbar {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 12px 0 16px;
+}
+.session-table-wrap {
+  overflow-x: auto;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.session-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.session-table th,
+.session-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 6px;
+  text-align: left;
+  vertical-align: top;
+}
+.session-table thead th {
+  background: var(--green-50);
+  font-size: 12.5px;
+  min-width: 96px;
+  max-width: 150px;
+}
+.session-drill-name { font-weight: 700; color: var(--green-900); }
+.session-drill-desc {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.session-table thead .session-name-col { vertical-align: bottom !important; }
+.session-name-col {
+  position: sticky;
+  left: 0;
+  background: var(--white);
+  z-index: 1;
+  min-width: 120px;
+  white-space: nowrap;
+  vertical-align: middle !important;
+}
+thead .session-name-col { background: var(--green-50); z-index: 2; }
+.session-name-col a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.session-input {
+  width: 100%;
+  min-width: 80px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 15px;
+  font-family: inherit;
+}
+.session-input:focus { outline: 2px solid var(--green-500); border-color: transparent; }
+.session-input.is-changed { background: #fff8e1; border-color: #f0c36d; }
+.session-savebar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 12px 0;
+  background: var(--bg);
+}
+.session-status { font-size: 13px; color: var(--muted); }
+.session-savebar .btn-primary:disabled { opacity: 0.5; cursor: default; }

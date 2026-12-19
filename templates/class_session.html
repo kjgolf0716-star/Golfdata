@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Class Records · DB Golf Center</title>
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="manifest" href="/static/manifest-coach.json" />
+<meta name="theme-color" content="#0b3d24" />
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="DB Coach" />
+</head>
+<body>
+<header class="topbar">
+  <a href="/" class="brand"><img src="/static/logo.png" alt="DB Golf Center" class="brand-logo" /></a>
+  <nav class="topnav">
+    <a href="/" class="topnav-link active">Players</a>
+    <a href="/quests" class="topnav-link">Quests</a>
+    <a href="/drills" class="topnav-link">Drills</a>
+    <a href="#" id="coachLogoutBtn" class="topnav-link topnav-logout">Log out</a>
+  </nav>
+</header>
+<main>
+  <a href="/" class="session-back">&larr; Players</a>
+  <h1 class="page-title" id="classTitle">Class</h1>
+  <p class="page-subtitle">Type each junior's results, then press <b>Save all</b>. Press Enter to jump to the next junior in the same drill. Leave a box empty if they didn't do it.</p>
+
+  <div class="session-toolbar">
+    <label class="attendance-field">Date
+      <input type="date" id="sessionDate" />
+    </label>
+    <label class="attendance-toggle">
+      <input type="checkbox" id="showRegularToggle" />
+      Show regular drills
+    </label>
+  </div>
+
+  <div id="sessionBody"></div>
+
+  <div class="session-savebar">
+    <span id="sessionStatus" class="session-status"></span>
+    <button class="btn-primary" id="saveSessionBtn" disabled>Save all</button>
+  </div>
+</main>
+
+<script src="/static/gamify.js"></script>
+<script src="/static/class_session.js"></script>
+<script src="/static/coach_nav.js"></script>
+<script src="/static/pwa-register.js"></script>
+</body>
+</html>

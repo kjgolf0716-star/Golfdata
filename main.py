@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import secrets
 from contextlib import asynccontextmanager
 from datetime import date as _date
@@ -100,7 +101,25 @@ class PlayerIn(BaseModel):
 
 
 class ClassIn(BaseModel):
-    name: str
+    name: str = ""
+    day_of_week: int | None = None  # 0=Mon .. 6=Sun
+    start_time: str = ""  # "HH:MM"
+    end_time: str = ""
+
+
+class ClassPlayersIn(BaseModel):
+    player_ids: list[int]
+
+
+class ClassEntryIn(BaseModel):
+    player_id: int
+    drill_id: int
+    value: str = ""
+
+
+class ClassSessionIn(BaseModel):
+    entry_date: str
+    entries: list[ClassEntryIn]
 
 
 class DrillIn(BaseModel):
@@ -200,6 +219,11 @@ def my_login_page():
 @app.get("/attendance")
 def attendance_page(request: Request):
     return RedirectResponse("/")  # was: _require_coach_page(request) or FileResponse(BASE_DIR / "templates/attendance.html")
+
+
+@app.get("/classes/{class_id}")
+def class_session_page(class_id: int, request: Request):
+    return _require_coach_page(request) or FileResponse(BASE_DIR / "templates/class_session.html")
 
 
 @app.get("/quests")
@@ -595,31 +619,95 @@ def delete_note(note_id: int, _=Depends(require_coach)):
 
 # ---------- Classes API ----------
 
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _clean_time(value: str) -> str:
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+        raise HTTPException(400, "Time must be HH:MM")
+    return value
+
+
+def _clean_class(cls: ClassIn):
+    day = cls.day_of_week
+    if day is not None and not 0 <= day <= 6:
+        raise HTTPException(400, "Invalid day")
+    return cls.name.strip(), day, _clean_time(cls.start_time), _clean_time(cls.end_time)
+
+
+def _class_label(row) -> str:
+    """"Sat 09:00-10:30 · Beginners" - the schedule first, then the coach's name."""
+    when = ""
+    if row.get("day_of_week") is not None:
+        when = DAY_NAMES[row["day_of_week"]]
+    if row.get("start_time"):
+        span = row["start_time"] + (f"-{row['end_time']}" if row.get("end_time") else "")
+        when = f"{when} {span}".strip()
+    custom = (row.get("name") or "").strip()
+    if when and custom:
+        return f"{when} · {custom}"
+    return when or custom or "Class"
+
+
+def _club_class(conn, class_id: int, request: Request):
+    row = conn.query_one(
+        "SELECT * FROM classes WHERE id=? AND club_id=?", (class_id, _session_club(request))
+    )
+    if not row:
+        raise HTTPException(404, "Class not found")
+    return row
+
+
+def _present_class(row):
+    # Every page shows `name`; the class manager edits `custom_name`.
+    row["custom_name"] = row.get("name") or ""
+    row["name"] = _class_label(row)
+    return row
+
+
 @app.get("/api/classes")
 def list_classes(request: Request, _=Depends(require_coach)):
     with get_conn() as conn:
         rows = conn.query(
-            "SELECT * FROM classes WHERE club_id=? ORDER BY sort_order, id", (_session_club(request),)
+            "SELECT * FROM classes WHERE club_id=? "
+            "ORDER BY day_of_week IS NULL, day_of_week, start_time, sort_order, id",
+            (_session_club(request),),
         )
-    return rows
+    return [_present_class(r) for r in rows]
+
+
+@app.get("/api/classes/{class_id}")
+def get_class(class_id: int, request: Request, _=Depends(require_coach)):
+    with get_conn() as conn:
+        return _present_class(_club_class(conn, class_id, request))
 
 
 @app.post("/api/classes")
 def create_class(cls: ClassIn, request: Request, _=Depends(require_coach)):
+    name, day, start, end = _clean_class(cls)
     with get_conn() as conn:
         max_order = conn.query_one("SELECT COALESCE(MAX(sort_order), 0) m FROM classes")["m"]
         cur = conn.exec(
-            "INSERT INTO classes (name, sort_order, club_id) VALUES (?, ?, ?)",
-            (cls.name.strip(), max_order + 1, _session_club(request)),
+            "INSERT INTO classes (name, day_of_week, start_time, end_time, sort_order, club_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (name, day, start, end, max_order + 1, _session_club(request)),
         )
         new_id = cur.lastrowid
     return {"id": new_id}
 
 
 @app.put("/api/classes/{class_id}")
-def update_class(class_id: int, cls: ClassIn, _=Depends(require_coach)):
+def update_class(class_id: int, cls: ClassIn, request: Request, _=Depends(require_coach)):
+    name, day, start, end = _clean_class(cls)
     with get_conn() as conn:
-        conn.exec("UPDATE classes SET name=? WHERE id=?", (cls.name.strip(), class_id))
+        _club_class(conn, class_id, request)
+        conn.exec(
+            "UPDATE classes SET name=?, day_of_week=?, start_time=?, end_time=? WHERE id=?",
+            (name, day, start, end, class_id),
+        )
     return {"ok": True}
 
 
@@ -629,6 +717,78 @@ def delete_class(class_id: int, _=Depends(require_coach)):
         conn.exec("UPDATE players SET class_id=NULL WHERE class_id=?", (class_id,))
         conn.exec("DELETE FROM classes WHERE id=?", (class_id,))
     return {"ok": True}
+
+
+@app.put("/api/classes/{class_id}/players")
+def set_class_players(class_id: int, payload: ClassPlayersIn, request: Request, _=Depends(require_coach)):
+    """The class's roster becomes exactly these players. A player belongs to one
+    class, so ticking someone from another class moves them here."""
+    club_id = _session_club(request)
+    with get_conn() as conn:
+        _club_class(conn, class_id, request)
+        conn.exec(
+            "UPDATE players SET class_id=NULL WHERE class_id=? AND club_id=?", (class_id, club_id)
+        )
+        for pid in set(payload.player_ids):
+            conn.exec(
+                "UPDATE players SET class_id=? WHERE id=? AND club_id=?", (class_id, pid, club_id)
+            )
+    return {"ok": True}
+
+
+@app.get("/api/classes/{class_id}/entries")
+def get_class_entries(class_id: int, entry_date: str, request: Request, _=Depends(require_coach)):
+    """Everything recorded on one date for the players in this class."""
+    with get_conn() as conn:
+        _club_class(conn, class_id, request)
+        rows = conn.query(
+            "SELECT e.player_id, e.drill_id, e.value FROM entries e "
+            "JOIN players p ON p.id = e.player_id "
+            "WHERE p.class_id=? AND e.entry_date=?",
+            (class_id, entry_date),
+        )
+    return rows
+
+
+@app.post("/api/classes/{class_id}/session")
+def save_class_session(class_id: int, payload: ClassSessionIn, request: Request, _=Depends(require_coach)):
+    """Saves a whole class's results for one date in one go. A blank value
+    clears that result, like on the player page."""
+    try:
+        entry_date = _date.fromisoformat(payload.entry_date.strip()).isoformat()
+    except ValueError:
+        raise HTTPException(400, "Invalid date")
+    with get_conn() as conn:
+        _club_class(conn, class_id, request)
+        roster = {
+            r["id"] for r in conn.query("SELECT id FROM players WHERE class_id=?", (class_id,))
+        }
+        drills = {
+            r["id"]
+            for r in conn.query("SELECT id FROM drills WHERE club_id=?", (_session_club(request),))
+        }
+        saved = 0
+        for e in payload.entries:
+            if e.player_id not in roster or e.drill_id not in drills:
+                continue
+            value = e.value.strip()
+            if value == "":
+                conn.exec(
+                    "DELETE FROM entries WHERE player_id=? AND drill_id=? AND entry_date=?",
+                    (e.player_id, e.drill_id, entry_date),
+                )
+            else:
+                conn.exec(
+                    """
+                    INSERT INTO entries (player_id, drill_id, entry_date, value)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(player_id, drill_id, entry_date)
+                    DO UPDATE SET value=excluded.value
+                    """,
+                    (e.player_id, e.drill_id, entry_date, value),
+                )
+                saved += 1
+    return {"ok": True, "saved": saved}
 
 
 # ---------- Drills API ----------
